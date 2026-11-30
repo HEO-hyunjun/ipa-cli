@@ -4166,6 +4166,55 @@ function applyRuleFixOutput(text, output) {
   return next;
 }
 
+// The context fix rules see: one shape for the formatter and its stability check.
+function ruleFixContext(vaultPath, config, mapping, notes, apply, targets = []) {
+  return {
+    config,
+    notes,
+    mapping,
+    vaultPath,
+    ...ruleGraphContext(notes),
+    apply,
+    MarkdownDocument,
+    IpaNoteDocument,
+    options: {
+      note: targets.length === 1 ? targets[0].id : null,
+      notes: targets.map((item) => item.id)
+    }
+  };
+}
+
+// Fix rules must settle: formatting what the formatter just fixed changes
+// nothing. A rule that keeps rewriting its own output (or two rules undoing
+// each other) makes format-on-save and the Stop gate write the note on every
+// save, which races a sync into conflicts. Both passes run in memory with
+// apply off, so no plugin side effect fires and apply-gated rules
+// (date_modified) are left out; their settling is the formatter's own test.
+async function unstableFixRules(vaultPath) {
+  const { config, mapping } = await readVaultConfig(vaultPath);
+  const rules = (await activeRulesForVault(vaultPath, config)).filter((rule) => rule.fixNote);
+  if (!rules.length) return [];
+  const notes = await loadNotes(vaultPath, mapping);
+  const firstPass = await ruleFixPatches(notes, ruleFixContext(vaultPath, config, mapping, notes, false), rules);
+  const fixed = new Map(firstPass.map((patch) => [patch.path, patch.content]));
+  const after = notes.map((note) => fixed.has(note.relPath) ? noteFromRaw(note, fixed.get(note.relPath), mapping) : note);
+  const secondPass = await ruleFixPatches(
+    after.filter((note) => fixed.has(note.relPath)),
+    ruleFixContext(vaultPath, config, mapping, after, false),
+    rules
+  );
+  const notesByRule = new Map();
+  for (const patch of secondPass) {
+    for (const code of patch.rules) notesByRule.set(code, [...(notesByRule.get(code) ?? []), patch.note]);
+  }
+  return [...notesByRule].map(([code, noteIds]) => ({
+    code: "rule.unstable_fix",
+    severity: "warn",
+    path: rules.find((rule) => rule.code === code)?.plugin ?? "builtin",
+    message: `fix rule ${code} changes ${noteIds.length} note(s) again on a second format pass (${noteIds.slice(0, 3).join(", ")}${noteIds.length > 3 ? ", …" : ""}); format-on-save would rewrite them on every save`
+  }));
+}
+
 async function ruleFixPatches(notes, ctx, rules) {
   const fixRules = rules.filter((item) => item.fixNote);
   const patches = [];
@@ -4215,23 +4264,10 @@ export async function formatVault(vaultPath, apply = false, options = {}) {
     : await validateVault(vaultPath, allNotes, { rules, config, mapping, notes: requested });
   const issues = validation.issues;
   const patches = [];
-  const ruleContext = {
-    config,
-    notes: allNotes,
-    mapping,
-    vaultPath,
-    ...ruleGraphContext(allNotes),
-    // apply-gated rules (e.g. date_modified) need apply context to emit a patch.
-    // ruleApply lets a host run them at plan time even when fs apply is off —
-    // Obsidian writes patches via its Vault API, not core's fs writer.
-    apply: options.ruleApply ?? apply,
-    MarkdownDocument,
-    IpaNoteDocument,
-    options: {
-      note: targets.length === 1 ? targets[0].id : null,
-      notes: targets.map((item) => item.id)
-    }
-  };
+  // apply-gated rules (e.g. date_modified) need apply context to emit a patch.
+  // ruleApply lets a host run them at plan time even when fs apply is off —
+  // Obsidian writes patches via its Vault API, not core's fs writer.
+  const ruleContext = ruleFixContext(vaultPath, config, mapping, allNotes, options.ruleApply ?? apply, targets);
   patches.push(...await ruleFixPatches(notes, ruleContext, rules));
   const applied = apply ? await applyFormatterPatches(notes, patches, mapping) : undefined;
   return {
@@ -5898,6 +5934,7 @@ export interface FormatterPatch {
 
 export type RuleCheck = (note: Note, ctx: RuleContext) => RuleIssue | RuleIssue[] | null | undefined | Promise<RuleIssue | RuleIssue[] | null | undefined>;
 export type VaultRuleCheck = (ctx: RuleContext) => RuleIssue | RuleIssue[] | null | undefined | Promise<RuleIssue | RuleIssue[] | null | undefined>;
+/** Must settle: run on its own output it returns no change (ipa plugin doctor warns otherwise). */
 export type RuleFix = (note: Note, ctx: RuleContext) => string | FormatterPatch | FormatterPatch[] | null | undefined | Promise<string | FormatterPatch | FormatterPatch[] | null | undefined>;
 
 export interface Rule {
@@ -6287,6 +6324,12 @@ export async function pluginDoctor(vaultPath) {
   for (const item of plugins) {
     const report = await validatePlugin(join(vaultPath, item.path), item.kind);
     issues.push(...report.issues.map((issue) => ({ ...issue, path: issue.path ?? item.path })));
+  }
+  try {
+    issues.push(...await unstableFixRules(vaultPath));
+  } catch (error) {
+    // A rule that throws mid-format must not break the rest of the doctor report.
+    issues.push({ code: "rule.unstable_fix", severity: "warn", message: `fix-rule stability check could not run: ${error.message}` });
   }
   return { status: issues.some((item) => item.severity === "error") ? "error" : "ok", plugins, issues };
 }

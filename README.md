@@ -405,6 +405,11 @@ in vault-local rule plugins. A rule can expose `check()` for validator output,
 `.ipa/config.yaml` as `ctx.config`, so a rule can read its own settings from a
 vault-owned config key instead of hard-coding thresholds.
 
+A `fix()` must settle: run on its own output it returns no change. Otherwise
+format-on-save and the Stop gate rewrite the note on every save. `ipa plugin
+doctor` formats the vault twice in memory and warns (`rule.unstable_fix`) about
+any fix rule that still changes a note on the second pass.
+
 ```js
 // {vault}/.ipa/plugins/rules/short-note-title.js
 // @ts-check

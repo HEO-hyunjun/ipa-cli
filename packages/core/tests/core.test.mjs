@@ -1203,6 +1203,7 @@ test("harness install, doctor and the Stop lint gate cover raw vault Markdown wr
   assert.match(ruleSkill, /exercised by `ipa validator`, not by dry-run/);
   assert.match(ruleSkill, /ipa plugin list/);
   assert.match(ruleSkill, /ipa plugin doctor/);
+  assert.match(ruleSkill, /A fix must settle .*`ipa plugin doctor` warns/);
   assert.doesNotMatch(ruleSkill, /there is no pointer/);
   // The verbose manual-count framing that made an agent reach for checkVault +
   // loop on dry-run must stay gone.
@@ -3754,6 +3755,28 @@ test("plugin doctor attributes issues to the failing plugin path", async () => {
   const broken = report.issues.find((issue) => issue.code === "plugin.load_failed");
   assert.ok(broken, JSON.stringify(report.issues));
   assert.match(broken.path ?? "", /broken\.js/);
+});
+
+test("plugin doctor flags a fix rule that keeps changing its own output", async () => {
+  const vault = await fixtureVault();
+  await mkdir(join(vault, ".ipa", "plugins", "rules"), { recursive: true });
+  await writeFile(
+    join(vault, ".ipa", "plugins", "rules", "fixes.js"),
+    `export const rules = [
+      { code: "sample.settles", fix: (note) => note.id === "Alpha" ? note.raw.replace("Alpha mentions Beta", "Alpha formatted Beta") : null },
+      { code: "sample.grows", fix: (note) => note.id === "Alpha" ? note.raw + "!" : null },
+      { code: "sample.on_apply", fix: (note, ctx) => ctx.apply ? note.raw + "?" : null }
+    ];\n`,
+    "utf8"
+  );
+  const report = await pluginDoctor(vault);
+  const unstable = report.issues.filter((issue) => issue.code === "rule.unstable_fix");
+  // Only the rule that rewrites its own output is reported; apply-gated rules
+  // never run in the in-memory check.
+  assert.deepEqual(unstable.map((issue) => issue.message.match(/fix rule (\S+)/)[1]), ["sample.grows"], JSON.stringify(unstable));
+  assert.equal(unstable[0].path, ".ipa/plugins/rules/fixes.js");
+  assert.match(unstable[0].message, /\(Alpha\)/);
+  assert.equal(report.status, "ok", "an unstable fix is a warning, not a broken plugin");
 });
 
 test("harness doctor flags an invalid vault plugin as harness.plugin_invalid", async () => {

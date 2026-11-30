@@ -45,7 +45,7 @@ Use this skill when the user wants to add, change, review, or debug IPA vault co
 4. Write the check as a \`checkNote(note, ctx)\` rule under \`.ipa/plugins/rules/*.js\`. Count an index's children with \`ctx.childCount(note)\` and a note's inbound references (notes pointing at it through \`${mapping.refs}\`) with \`ctx.backlinkCount(note)\` — both apply the vault's title-normalized matching. Reserve \`checkVault(ctx)\` / \`scope: "vault"\` for whole-vault aggregates; those are exercised by \`ipa validator\`, not by dry-run.
 5. Verify instantly with \`ipa plugin dry-run rules .ipa/plugins/rules/<rule>.js --note "Note Title"\` — a \`checkNote\` rule fires per note here, so you see it the moment you save.
 6. Validate the plugin shape with \`ipa plugin validate .ipa/plugins/rules/<rule>.js\`, then re-run \`ipa list-rules\` and \`ipa validator\` after enabling it.
-7. If the rule has a safe fix, verify the formatter loop with \`ipa formatter plan --note "Note Title"\` and \`ipa formatter apply --note "Note Title"\`.
+7. If the rule has a safe fix, verify the formatter loop with \`ipa formatter plan --note "Note Title"\` and \`ipa formatter apply --note "Note Title"\`. A fix must settle (run on its own output it changes nothing); \`ipa plugin doctor\` warns about one that does not.
 
 Inspect and debug installed plugins with \`ipa plugin list\` and \`ipa plugin doctor\`.
 
