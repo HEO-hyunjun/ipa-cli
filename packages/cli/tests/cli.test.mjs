@@ -367,7 +367,7 @@ test("legacy surface fixture is covered by JS fixtures", async () => {
   const profile = ["--profile", "ipa-test"];
 
   const search = run(env, [...profile, "search", "Note"]);
-  assert.match(search, /Search results for 'Note': 6 notes \(threshold 0\.3\)/);
+  assert.match(search, /Search results for 'Note': 6 notes \(threshold 0\.3, max 10\)/);
   assert.match(search, /\[note \] Note A  ref→ 🔖 Sample Index/);
   assert.match(search, /\[index\] 🔖 Sample Index  ref→ 🏷️ Sample Root/);
   assert.match(search, /결과 노트들의 소속 인덱스\/ref 분포/);
@@ -674,6 +674,14 @@ test("search accepts several queries in one call and --join restores single-quer
   const text = run(env, ["search", "Alpha", "Beta", "--all"]);
   assert.match(text, /Search results for 'Alpha'/);
   assert.match(text, /Search results for 'Beta'/);
+  // Text output lists a note once, under the first query that found it, and names
+  // the other matching queries after also:; JSON keeps every query's full list.
+  const overlapJson = JSON.parse(run(env, ["--json", "search", "Alpha", "First Note"]));
+  assert.ok(overlapJson.queries.every((item) => item.results.some((hit) => hit.note === "Alpha")));
+  const overlap = run(env, ["search", "Alpha", "First Note"]);
+  assert.equal(overlap.match(/\] Alpha {2}/g)?.length, 1);
+  assert.match(overlap, /\] Alpha {2}ref→ .* {2}also: First Note/);
+  assert.match(overlap, /Search results for 'First Note': \d+ notes \(threshold [\d.]+, max \d+\); \d+ listed above/);
   // --join keeps the old space-joined single query semantics.
   const joined = JSON.parse(run(env, ["--json", "search", "Alpha", "Beta", "--all", "--join"]));
   assert.equal(joined.query, "Alpha Beta");

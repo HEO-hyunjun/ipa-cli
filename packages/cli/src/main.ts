@@ -215,7 +215,10 @@ const COMMAND_EXTRAS = {
       ["ipa search \"ipa cli\"", "Search the active vault"],
       ["ipa search \"Alpha\" --json", "Print structured results"]
     ],
-    notes: ["Quote multi-word queries; multiple arguments run as separate queries unless --join is set."]
+    notes: [
+      "Quote multi-word queries; multiple arguments run as separate queries unless --join is set.",
+      "Text output lists a note once, under the first query that found it, and names the other matching queries after also:. --json keeps every query's full list."
+    ]
   },
   graph: {
     examples: [
@@ -388,7 +391,7 @@ function render(payload) {
   if (Array.isArray(payload)) return payload.map(render).join("\n");
   if (!payload || typeof payload !== "object") return String(payload ?? "");
   if (payload.results && Object.hasOwn(payload, "query")) return renderSearchResults(payload);
-  if (Array.isArray(payload.queries) && payload.queries.every((item) => item && Object.hasOwn(item, "query") && item.results)) return payload.queries.map(renderSearchResults).join("\n\n");
+  if (Array.isArray(payload.queries) && payload.queries.every((item) => item && Object.hasOwn(item, "query") && item.results)) return renderSearchMany(payload.queries);
   if (payload.pack && Object.hasOwn(payload, "misses")) return renderTuneEval(payload);
   if (payload.optimizer && payload.best) return renderTuneRun(payload);
   if (payload.thresholds && payload.target_scores) return renderTuneAnalyze(payload);
@@ -428,26 +431,52 @@ function render(payload) {
   return JSON.stringify(payload, null, 2);
 }
 
-function renderSearchResults(payload) {
+// 여러 검색어 결과에서 같은 노트는 처음 나온 검색어 아래에 한 번만 보여 주고, 함께 걸린
+// 다른 검색어를 also:로 붙인다. 표기만 다른 검색어(한글·영문)를 같이 넣으면 같은 노트가
+// 검색어마다 반복돼 출력이 길어지고, 에이전트가 head로 잘라 뒤 검색어를 잃기 때문이다.
+// JSON은 검색어별 결과를 그대로 둔다.
+function renderSearchMany(queries) {
+  const matchedBy = new Map();
+  for (const item of queries) {
+    for (const hit of item.results) {
+      if (!matchedBy.has(hit.note)) matchedBy.set(hit.note, new Set());
+      matchedBy.get(hit.note).add(item.query);
+    }
+  }
+  const shown = new Set();
+  return queries.map((item) => {
+    const results = item.results.filter((hit) => !shown.has(hit.note));
+    for (const hit of results) shown.add(hit.note);
+    return renderSearchResults(item, { results, matchedBy });
+  }).join("\n\n");
+}
+
+function renderSearchResults(payload, { results = payload.results, matchedBy = null } = {}) {
+  const listedAbove = payload.results.length - results.length;
+  const above = listedAbove ? `; ${listedAbove} listed above` : "";
   const lines = PRETTY
     ? [
         styleTitle(`Search results for '${payload.query}'`),
-        styleMuted(`${payload.count} notes  threshold ${payload.threshold}  max ${payload.max_results}`)
+        styleMuted(`${payload.count} notes  threshold ${payload.threshold}  max ${payload.max_results}${above}`)
       ]
-    : [`Search results for '${payload.query}': ${payload.count} notes (threshold ${payload.threshold})`];
+    : [`Search results for '${payload.query}': ${payload.count} notes (threshold ${payload.threshold}, max ${payload.max_results})${above}`];
   if (!payload.results.length) return `${lines.join("\n")}\n${styleWarn("No results.")}`;
+  const alsoMatched = (hit) => {
+    const others = [...(matchedBy?.get(hit.note) ?? [])].filter((query) => query !== payload.query);
+    return others.length ? `  also: ${others.join(", ")}` : "";
+  };
   if (PRETTY) {
-    lines.push("", table(["Score", "Type", "Note", "Modified", "Refs"], payload.results.map((hit) => [
+    if (results.length) lines.push("", table(["Score", "Type", "Note", "Modified", "Refs"], results.map((hit) => [
       Number(hit.score).toFixed(3),
       hit.type ?? "?",
-      hit.note,
+      `${hit.note}${alsoMatched(hit)}`,
       hit.modified ? String(hit.modified).split(" ")[0] : "",
       hit.refs?.join(", ") ?? ""
     ])));
   } else {
-    for (const hit of payload.results) {
+    for (const hit of results) {
       const refs = hit.refs?.length ? `  ref→ ${hit.refs.join(", ")}` : "";
-      lines.push(`  [ ${Number(hit.score).toFixed(1)}] [${String(hit.type ?? "?").padEnd(5)}] ${hit.note}${refs}`);
+      lines.push(`  [ ${Number(hit.score).toFixed(1)}] [${String(hit.type ?? "?").padEnd(5)}] ${hit.note}${refs}${alsoMatched(hit)}`);
       // path:line을 그대로 Read/Edit/grep에 넘길 수 있게 snippet 앞에 둔다.
       const meta = [
         hit.modified ? String(hit.modified).split(" ")[0] : null,
@@ -1262,7 +1291,7 @@ function buildProgram() {
 
   setHelp(program.command("search"), "search")
     .argument("[query...]", "Search query; several quoted queries run in one call")
-    .option("--max <number>", "Maximum result count")
+    .option("--max <number>", "Maximum results per query (default: the vault's tuned cap, else 10)")
     .option("--threshold <number>", "Minimum score threshold")
     .option("--all", "Show all scored notes by forcing threshold 0")
     .option("--join", "Treat all arguments as one space-joined query")
