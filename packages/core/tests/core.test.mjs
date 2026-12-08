@@ -1142,6 +1142,9 @@ test("harness install, doctor and the Stop lint gate cover raw vault Markdown wr
   assert.doesNotMatch(skill, /shorten it with `--max N`/);
   assert.match(skill, /Each search hit shows `path:line`/);
   assert.match(skill, /Pick the tool by what you look for/);
+  assert.match(skill, /A note whose title you know: `ipa view`\./);
+  // The filename-normalization caveat made agents re-search note text in NFD.
+  assert.doesNotMatch(skill, /Unicode normalization/);
   assert.match(skill, /exact string, line numbers for an edit, or proof that a string is absent: grep or rg/);
   assert.match(skill, /A literal miss does not show the topic is absent/);
   assert.match(skill, /ipa <command> --help/);

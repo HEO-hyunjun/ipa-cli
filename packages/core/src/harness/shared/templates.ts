@@ -313,7 +313,7 @@ Profile registry: ${profileRegistryDisplay()}
 - \`--max\` caps results per facet and already defaults to the vault's tuned value. Raise it only when the last hits of a list are still relevant; never cut the output with \`head\`, which drops later facets.
 - Pick the tool by what you look for, and switch freely within one task:
   - A topic, or something the user wrote in words you cannot predict: \`${prefix} search\`. It matches aliases and related wording that a literal grep misses.
-  - A note whose title you know: \`${prefix} view\`. Titles with non-ASCII characters may sit on disk in another Unicode normalization, so \`find\` or \`ls | grep\` by title can miss them.
+  - A note whose title you know: \`${prefix} view\`.
   - Every occurrence of an exact string, line numbers for an edit, or proof that a string is absent: grep or rg over the vault.
   - A literal miss does not show the topic is absent; check with \`${prefix} search\` before saying the vault has nothing.
 - Read only the few notes needed to answer. Prefer current decisions and dated evidence; report conflicts with code or git.
