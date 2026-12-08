@@ -308,7 +308,13 @@ Profile registry: ${profileRegistryDisplay()}
 ## Read
 
 - Discovery: \`${prefix} search "facet A" "facet B"\`. Exact notes: \`${prefix} view "A" "B" --full\`. Broad pack: \`${prefix} context "keyword" --size medium --format markdown\`.
-- Use short lexical facets, not a file path or the whole user prompt. Batch related queries and titles in one command.
+- Use short lexical facets, not a file path or the whole user prompt. Batch related queries and titles in one command. Each facet prints its own list; shorten it with \`--max N\`, not \`head\`, or later facets are lost.
+- Each search hit shows \`path:line\` and the body line that matched; open that line instead of re-searching the note.
+- Pick the tool by what you look for, and switch freely within one task:
+  - A topic, or something the user wrote in words you cannot predict: \`${prefix} search\`. It matches aliases and related wording that a literal grep misses.
+  - A note whose title you know: \`${prefix} view\`. Titles with non-ASCII characters may sit on disk in another Unicode normalization, so \`find\` or \`ls | grep\` by title can miss them.
+  - Every occurrence of an exact string, line numbers for an edit, or proof that a string is absent: grep or rg over the vault.
+  - A literal miss does not show the topic is absent; check with \`${prefix} search\` before saying the vault has nothing.
 - Read only the few notes needed to answer. Prefer current decisions and dated evidence; report conflicts with code or git.
 - For concepts and vault policy, run \`${prefix} convention\`. For every other command, use \`${prefix} help\`, \`${prefix} help --all\`, or \`${prefix} <command> --help\` as the source of truth.
 
@@ -335,7 +341,7 @@ export function localPromptContent(vaultPath, spec, mapping, options = {}) {
 
 This vault has an IPA CLI harness installed. For vault work, use the global \`ipa\` skill and the \`${prefix}\` CLI.
 
-- In this vault, a request to find or recall something the user wrote down is vault work even when it does not say "note" or "vault". Start with \`${prefix} search\`, not Grep or Glob, and if the vault has no match, say so instead of searching other machines or services.
+- In this vault, a request to find or recall something the user wrote down is vault work even when it does not say "note" or "vault". Start with \`${prefix} search\`; grep fits exact-string lookups, as the \`ipa\` skill describes. If the vault has no match, say so instead of searching other machines or services.
 - Folders: inbox \`${mapping.inbox_dir}\`, project \`${mapping.project_dir}\`, archive \`${mapping.archive_dir}\`
 - Vault config: .ipa/config.yaml; profile registry: ${profileRegistryDisplay()}
 - Concepts and policy: \`${prefix} convention\`. Exact commands: \`${prefix} help\` and \`${prefix} <command> --help\`.

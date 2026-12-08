@@ -1134,6 +1134,12 @@ test("harness install, doctor and the Stop lint gate cover raw vault Markdown wr
   assert.match(skill, /ipa search "facet A" "facet B"/);
   assert.match(skill, /ipa view "A" "B" --full/);
   assert.match(skill, /Batch related queries and titles in one command/);
+  // Tool choice is by target (topic vs title vs exact string), not "ipa only".
+  assert.match(skill, /shorten it with `--max N`, not `head`/);
+  assert.match(skill, /Each search hit shows `path:line`/);
+  assert.match(skill, /Pick the tool by what you look for/);
+  assert.match(skill, /exact string, line numbers for an edit, or proof that a string is absent: grep or rg/);
+  assert.match(skill, /A literal miss does not show the topic is absent/);
   assert.match(skill, /ipa <command> --help/);
   assert.match(skill, /ipa help --all/);
   assert.match(skill, /Never hand-edit `date_created` or `date_modified`/);
@@ -1182,6 +1188,8 @@ test("harness install, doctor and the Stop lint gate cover raw vault Markdown wr
   // the global skill and concepts are queryable via ipa convention.
   const agentsPrompt = await readFile(join(vault, "AGENTS.md"), "utf8");
   assert.match(agentsPrompt, /IPA CLI Harness/);
+  assert.match(agentsPrompt, /grep fits exact-string lookups/);
+  assert.doesNotMatch(agentsPrompt, /not Grep or Glob/);
   assert.match(agentsPrompt, /inbox `00 Inbox`/);
   assert.match(agentsPrompt, /ipa convention/);
   assert.match(agentsPrompt, /ipa <command> --help/);
