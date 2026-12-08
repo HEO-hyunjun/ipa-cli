@@ -472,13 +472,20 @@ test("harness install accepts component selectors for opencode and codex", async
 test("agent-efficiency surface: snippets, digest, multi-view, note set, replace cleanup", async () => {
   const { vault, env } = await fixtureProfile();
 
-  // search results carry modified date + snippet in JSON and human output.
+  // search results carry modified date, the matched body line (prose over the
+  // "# Alpha" heading) and its file line number in JSON and human output.
   const search = JSON.parse(run(env, ["--profile", "ipa-test", "search", "Alpha", "--json"]));
   assert.equal(search.results[0].note, "Alpha");
   assert.equal(search.results[0].modified, "2026/05/10 (Sun) 00:00:00");
-  assert.match(search.results[0].snippet, /Alpha mentions Beta/);
+  assert.equal(search.results[0].line, 15);
+  assert.match(search.results[0].snippet, /^Alpha mentions Beta/);
   const humanSearch = run(env, ["--profile", "ipa-test", "search", "Alpha"]);
-  assert.match(humanSearch, /└ 2026\/05\/10 · Alpha mentions Beta/);
+  assert.match(humanSearch, /└ 2026\/05\/10 · 00 Inbox\/Alpha\.md:15 · Alpha mentions Beta/);
+  // The matched line follows the query, not the note's opening paragraph.
+  const topicSearch = JSON.parse(run(env, ["--profile", "ipa-test", "search", "Alpha topic", "--json"]));
+  const topicHit = topicSearch.results.find((hit) => hit.note === "Alpha");
+  assert.equal(topicHit.line, 19);
+  assert.match(topicHit.snippet, /^Alpha belongs to the IPA CLI topic/);
 
   // digest summarizes an index's children in one call.
   const digest = run(env, ["--profile", "ipa-test", "digest", "🔖 Topic Index"]);

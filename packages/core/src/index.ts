@@ -2629,14 +2629,18 @@ export async function searchWithContext(context, query, options = {}) {
     });
     if (Array.isArray(output)) hits = output;
   }
+  const matchTokens = [...new Set(tokenize(searchableTitle(query)))];
+  const matchPhrase = matchTokens.length > 1 ? searchableKey(query) : "";
   hits = hits
     .slice(0, cap)
     .map((hit) => {
       const source = notesById.get(hit.note);
+      const match = source ? matchedLine(source, matchTokens, matchPhrase) : null;
       return {
         ...hit,
         modified: source?.frontmatter?.[updatedKey] ?? null,
-        snippet: source ? noteSnippet(source, 100) : null
+        line: match?.line ?? null,
+        snippet: match?.text ?? (source ? noteSnippet(source, 100) : null)
       };
     });
   const refCounts = {};
@@ -3382,7 +3386,7 @@ function noteSnippet(note, maxChars = 100) {
       continue;
     }
     if (trimmed.startsWith("#") || trimmed.startsWith(">") || trimmed.startsWith("---")
-      || trimmed.startsWith("![") || trimmed.startsWith("|")) {
+      || trimmed.startsWith("![") || trimmed.startsWith("|") || trimmed.startsWith("<")) {
       if (paragraph.length) break;
       continue;
     }
@@ -3406,6 +3410,36 @@ function noteSnippet(note, maxChars = 100) {
     .trim();
   if (text.length > maxChars) text = `${text.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`;
   return text || null;
+}
+
+// 검색어 토큰이 가장 많이 걸린 본문 줄과 그 줄의 파일 줄 번호를 찾는다. 에이전트가
+// 결과만 보고 "어디에서 왜 걸렸는지" 알고 그 줄로 바로 가도록 하기 위함이다. 본문에
+// 걸린 줄이 없으면(제목·alias·ref로만 맞은 노트) null을 돌려 noteSnippet으로 대신한다.
+// 순위: 맞은 토큰 수 > 검색어 전체 구절 포함 > 제목 줄이 아님, 동점이면 앞선 줄.
+function matchedLine(note, tokens, phrase, maxChars = 100) {
+  if (!tokens.length) return null;
+  // 정규화·소문자화는 줄마다가 아니라 본문 전체에 한 번만 한다(긴 회의록에서 차이가 큼).
+  const body = String(note.body ?? "").normalize("NFC");
+  const lines = body.split("\n");
+  const lowerLines = body.toLowerCase().split("\n");
+  let best = null;
+  for (let index = 0; index < lines.length; index += 1) {
+    const lower = lowerLines[index];
+    let hits = 0;
+    for (const token of tokens) if (lower.includes(token)) hits += 1;
+    if (!hits) continue;
+    const rank = hits * 4 + (phrase && lower.includes(phrase) ? 2 : 0) + (lower.trimStart().startsWith("#") ? 0 : 1);
+    if (!best || rank > best.rank) best = { rank, index };
+  }
+  if (!best) return null;
+  const text = lines[best.index].replace(/\s+/g, " ").trim();
+  const lower = text.toLowerCase();
+  const first = Math.min(...tokens.map((token) => lower.indexOf(token)).filter((at) => at >= 0));
+  const start = text.length > maxChars ? Math.max(0, Math.min(first - 20, text.length - maxChars)) : 0;
+  let snippet = text.slice(start, start + maxChars);
+  if (start > 0) snippet = `…${snippet}`;
+  if (start + maxChars < text.length) snippet = `${snippet}…`;
+  return { line: bodyStartLine(note.raw ?? "") + best.index, text: snippet };
 }
 
 function setScalarFieldText(text, key, value) {

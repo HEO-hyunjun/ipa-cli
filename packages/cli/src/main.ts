@@ -448,8 +448,10 @@ function renderSearchResults(payload) {
     for (const hit of payload.results) {
       const refs = hit.refs?.length ? `  ref→ ${hit.refs.join(", ")}` : "";
       lines.push(`  [ ${Number(hit.score).toFixed(1)}] [${String(hit.type ?? "?").padEnd(5)}] ${hit.note}${refs}`);
+      // path:line을 그대로 Read/Edit/grep에 넘길 수 있게 snippet 앞에 둔다.
       const meta = [
         hit.modified ? String(hit.modified).split(" ")[0] : null,
+        hit.path ? `${hit.path}${hit.line ? `:${hit.line}` : ""}` : null,
         hit.snippet || null
       ].filter(Boolean).join(" · ");
       if (meta) lines.push(`         └ ${meta}`);
