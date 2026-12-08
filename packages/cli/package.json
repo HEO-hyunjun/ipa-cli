@@ -1,6 +1,6 @@
 {
   "name": "@ipa/cli",
-  "version": "0.5.12",
+  "version": "0.5.13",
   "type": "module",
   "bin": {
     "ipa": "dist/main.js"
