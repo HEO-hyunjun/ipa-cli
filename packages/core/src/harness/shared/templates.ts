@@ -308,8 +308,9 @@ Profile registry: ${profileRegistryDisplay()}
 ## Read
 
 - Discovery: \`${prefix} search "facet A" "facet B"\`. Exact notes: \`${prefix} view "A" "B" --full\`. Broad pack: \`${prefix} context "keyword" --size medium --format markdown\`.
-- Use short lexical facets, not a file path or the whole user prompt. Batch related queries and titles in one command. Each facet prints its own list; shorten it with \`--max N\`, not \`head\`, or later facets are lost.
-- Each search hit shows \`path:line\` and the body line that matched; open that line instead of re-searching the note.
+- Use short lexical facets, not a file path or the whole user prompt. Batch related queries and titles in one command.
+- Each search hit shows \`path:line\` and the body line that matched; open that line instead of re-searching the note. A note found by several facets is listed once, under the first, with the others after \`also:\`.
+- \`--max\` caps results per facet and already defaults to the vault's tuned value. Raise it only when the last hits of a list are still relevant; never cut the output with \`head\`, which drops later facets.
 - Pick the tool by what you look for, and switch freely within one task:
   - A topic, or something the user wrote in words you cannot predict: \`${prefix} search\`. It matches aliases and related wording that a literal grep misses.
   - A note whose title you know: \`${prefix} view\`. Titles with non-ASCII characters may sit on disk in another Unicode normalization, so \`find\` or \`ls | grep\` by title can miss them.

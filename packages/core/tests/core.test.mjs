@@ -1135,7 +1135,11 @@ test("harness install, doctor and the Stop lint gate cover raw vault Markdown wr
   assert.match(skill, /ipa view "A" "B" --full/);
   assert.match(skill, /Batch related queries and titles in one command/);
   // Tool choice is by target (topic vs title vs exact string), not "ipa only".
-  assert.match(skill, /shorten it with `--max N`, not `head`/);
+  assert.match(skill, /`--max` caps results per facet and already defaults to the vault's tuned value/);
+  assert.match(skill, /never cut the output with `head`/);
+  assert.match(skill, /listed once, under the first, with the others after `also:`/);
+  // The old wording read as "use --max to shorten", which agents inverted.
+  assert.doesNotMatch(skill, /shorten it with `--max N`/);
   assert.match(skill, /Each search hit shows `path:line`/);
   assert.match(skill, /Pick the tool by what you look for/);
   assert.match(skill, /exact string, line numbers for an edit, or proof that a string is absent: grep or rg/);
